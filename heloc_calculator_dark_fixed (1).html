@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HELOC Calculator (Dark, Fixed)</title>
+  <style>
+    :root { --bg:#0b0c10; --card:#121318; --ink:#e8e8ea; --muted:#a9acb3; --line:#1e2028; }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial}
+    h1{font-size:26px;margin:0 0 8px}
+    h2{font-size:18px;margin:0 0 12px}
+    .wrap{max-width:1000px;margin:24px auto;padding:0 16px}
+    .grid{display:grid;gap:16px}
+    @media (min-width:900px){ .grid{grid-template-columns:1fr 1fr} }
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+    label{display:block;font-weight:600;margin:8px 0 4px}
+    input[type="number"], select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0f1116;color:var(--ink)}
+    input[type="range"]{width:100%}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .muted{color:var(--muted)}
+    .big{font-size:22px;font-weight:700}
+    .kpi{display:grid;gap:4px;margin:6px 0}
+    .kpi .label{font-size:12px;color:var(--muted)}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#0f1116;border:1px solid var(--line);font-size:12px;color:var(--muted)}
+    details{border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#0f1116}
+    summary{cursor:pointer;font-weight:700}
+    .note{font-size:12px;color:var(--muted)}
+    .footer{margin:18px 0 4px;color:var(--muted);font-size:12px}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    button{background:#0f1116;color:var(--ink);border:1px solid var(--line);padding:10px 12px;border-radius:10px;cursor:pointer}
+    textarea{width:100%;min-height:70px;background:#0f1116;border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:8px;display:none;margin-top:8px}
+    .warn{color:#ffb4b4}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>HELOC Calculator</h1>
+    <div class="muted" style="margin-bottom:16px">Answer 6 questions, then use the slider to see payments and rate at different draw amounts. Advanced settings are optional.</div>
+
+    <div class="grid">
+      <!-- Left: Inputs (simple first) -->
+      <div class="card">
+        <h2>Section 1 - Basics</h2>
+        <label>1) Home value ($)
+          <input id="homeValue" type="number" min="0" step="1000" value="1000000" />
+        </label>
+        <label>2) Mortgage balance ($)
+          <input id="mortgageBalance" type="number" min="0" step="1000" value="650000" />
+        </label>
+        <label>3) Credit score
+          <input id="creditScore" type="number" min="300" max="850" value="745" />
+        </label>
+        <label>4) Annual gross income ($)
+          <input id="income" type="number" min="0" step="1000" value="250000" />
+        </label>
+        <label>5) Other monthly debt ($/mo)
+          <input id="otherDebt" type="number" min="0" step="50" value="0" />
+        </label>
+        <label>6) Amount they'd like to access ($)
+          <input id="draw" type="number" min="0" step="1000" value="150000" />
+        </label>
+
+        <details>
+          <summary>Advanced settings (optional)</summary>
+          <div class="note" style="margin:6px 0 10px">Tune lender assumptions and repayment structure.</div>
+          <label>CLTV cap (%)
+            <select id="cltvCap">
+              <option value="80">80%</option>
+              <option value="85" selected>85%</option>
+              <option value="90">90% (aggressive)</option>
+            </select>
+          </label>
+          <label>Prime rate (%)
+            <input id="prime" type="number" step="0.01" value="8.5" />
+          </label>
+          <label>Relationship / autopay discount
+            <select id="relDisc">
+              <option value="yes" selected>Yes (-0.25%)</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <label>Extra lender margin (bps)
+            <input id="lenderBps" type="number" step="5" value="0" />
+          </label>
+          <label>Existing mortgage rate (%) <span class="note">(for P&I estimate)</span>
+            <input id="existingRate" type="number" step="0.01" value="3.50" />
+          </label>
+          <label>Max qualifying DTI (%)
+            <select id="maxDTI">
+              <option value="40">40%</option>
+              <option value="43" selected>43% (typical)</option>
+              <option value="45">45%</option>
+              <option value="50">50%</option>
+            </select>
+          </label>
+          <div class="row">
+            <label style="flex:1">Draw period (years)
+              <input id="drawYears" type="number" min="1" max="15" value="10" />
+            </label>
+            <label style="flex:1">Repayment term (years)
+              <input id="repayYears" type="number" min="5" max="30" value="15" />
+            </label>
+          </div>
+        </details>
+
+        <div class="btns">
+          <button id="resetBtn">Reset example</button>
+          <button id="shareBtn">Copy shareable URL</button>
+          <button id="exportBtn">Export settings</button>
+          <button id="importBtn">Import settings</button>
+        </div>
+        <textarea id="shareBox" readonly></textarea>
+      </div>
+
+      <!-- Right: Results -->
+      <div class="card">
+        <h2>Results</h2>
+        <div class="kpi"><div class="label">Estimated available equity</div><div id="equity" class="big">-</div></div>
+        <div class="kpi"><div class="label">HELOC limit (at CLTV cap)</div><div id="helocLimit" class="big">-</div><div class="note" id="cltvNotes"></div></div>
+
+        <div style="margin:12px 0">
+          <div class="row">
+            <div><strong>Explore different draw amounts</strong></div>
+            <div class="pill" id="drawLabel">-</div>
+          </div>
+          <input id="drawSlider" type="range" min="0" max="1" step="1000" />
+          <div class="note">Drag to see payments and rate at different draw amounts (0 to max HELOC).</div>
+        </div>
+
+        <div class="kpi"><div class="label">Custom APR estimate</div><div id="aprBand" class="big">-</div><div class="note" id="aprExplain"></div></div>
+        <div class="kpi"><div class="label">Draw period payment (interest only)</div><div id="ioPay" class="big">-</div></div>
+        <div class="kpi"><div class="label">Repayment period payment (principal + interest)</div><div id="piPay" class="big">-</div></div>
+
+        <div class="card" style="background:#0f1116;border-color:#1e2028">
+          <h2 style="margin-top:0">Qualification - DTI</h2>
+          <div class="kpi"><div class="label">Monthly gross income</div><div id="mIncome" class="big">-</div></div>
+          <div class="kpi"><div class="label">Estimated existing mortgage P&I</div><div id="mortPI" class="big">-</div></div>
+          <div class="kpi"><div class="label">Total debt at draw (mortgage + other + HELOC IO)</div><div id="dtiDraw" class="big">-</div></div>
+          <div class="kpi"><div class="label">Total debt at repay (mortgage + other + HELOC P&I)</div><div id="dtiRepay" class="big">-</div></div>
+          <div class="kpi"><div class="label">DTI at draw / repay vs max</div><div id="dtiFlag" class="big">-</div></div>
+          <div class="note">Note: This DTI uses principal and interest estimates (excludes taxes/insurance/HOA). Lenders may underwrite with different caps and obligations.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">Built for quick what-ifs. For lender-exact pricing, check current index/margins/fees.</div>
+  </div>
+
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const $ = (id) => document.getElementById(id);
+    const money = (n) => `$${(n||0).toLocaleString(undefined,{minimumFractionDigits:0})}`;
+    const fmtPct = (n) => (n||0).toFixed(2) + "%";
+    const clamp = (v,min,max)=>Math.min(Math.max(v,min),max);
+
+    function creditAdj(score){
+      if(score>=780) return -0.125;
+      if(score>=760) return 0.0;
+      if(score>=740) return 0.25;
+      if(score>=720) return 0.375;
+      if(score>=700) return 0.5;
+      return 1.0;
+    }
+    function ltvAdj(cltv){
+      if(cltv<=0.75) return 0.0;
+      if(cltv<=0.80) return 0.125;
+      if(cltv<=0.85) return 0.25;
+      return 0.5;
+    }
+    function amortPmt(balance, annualRatePct, years){
+      const r=(annualRatePct/100)/12; const n=Math.max(1,Math.round(years*12));
+      if(r===0) return balance/n; return balance*r/(1-Math.pow(1+r,-n));
+    }
+    function estMortgagePI(balance, annualRatePct){ return amortPmt(balance, annualRatePct, 30); }
+
+    const defaults = { homeValue:1000000, mortgageBalance:650000, creditScore:745, income:250000, otherDebt:0, cltvCap:0.85, prime:8.5, relDisc:true, lenderBps:0, existingRate:3.5, maxDTI:0.43, draw:150000, drawYears:10, repayYears:15 };
+
+    function applyState(s){
+      $('homeValue').value = s.homeValue;
+      $('mortgageBalance').value = s.mortgageBalance;
+      $('creditScore').value = s.creditScore;
+      $('income').value = s.income;
+      $('otherDebt').value = s.otherDebt;
+      $('cltvCap').value = String(s.cltvCap*100);
+      $('prime').value = s.prime;
+      $('relDisc').value = s.relDisc? 'yes':'no';
+      $('lenderBps').value = s.lenderBps;
+      $('existingRate').value = s.existingRate;
+      $('maxDTI').value = String(s.maxDTI*100);
+      $('draw').value = s.draw;
+      $('drawYears').value = s.drawYears;
+      $('repayYears').value = s.repayYears;
+    }
+
+    function state(){
+      return {
+        homeValue:+$('homeValue').value||0,
+        mortgageBalance:+$('mortgageBalance').value||0,
+        creditScore:+$('creditScore').value||0,
+        income:+$('income').value||0,
+        otherDebt:+$('otherDebt').value||0,
+        cltvCap:(+$('cltvCap').value||85)/100,
+        prime:+$('prime').value||0,
+        relDisc:$('relDisc').value==='yes',
+        lenderBps:+$('lenderBps').value||0,
+        existingRate:+$('existingRate').value||0,
+        maxDTI:(+$('maxDTI').value||43)/100,
+        draw:+$('draw').value||0,
+        drawYears:+$('drawYears').value||10,
+        repayYears:+$('repayYears').value||15,
+      };
+    }
+
+    function recalc(){
+      const s = state();
+      const equity = Math.max(0, s.homeValue - s.mortgageBalance);
+      const maxAllowedByCap = s.cltvCap * s.homeValue - s.mortgageBalance;
+      const helocLimit = Math.max(0, Math.min(equity, maxAllowedByCap));
+
+      // slider bounds
+      $('drawSlider').max = String(Math.round(helocLimit)||1);
+      s.draw = clamp(s.draw, 0, helocLimit);
+      $('draw').value = s.draw;
+      $('drawSlider').value = s.draw;
+      $('drawLabel').textContent = money(s.draw);
+
+      const cltv = (s.mortgageBalance + s.draw) / (s.homeValue||1);
+      const aprMid = s.prime + creditAdj(s.creditScore) + ltvAdj(cltv) + (s.relDisc? -0.25:0) + (s.lenderBps/100);
+      const aprLow = Math.max(0, aprMid - 0.25);
+      const aprHigh = aprMid + 0.25;
+
+      const ioPay = s.draw * (aprMid/100/12);
+      const piPay = amortPmt(s.draw, aprMid, s.repayYears);
+      const mortPI = estMortgagePI(s.mortgageBalance, s.existingRate);
+
+      const mIncome = s.income/12;
+      const totalDrawDebt = mortPI + s.otherDebt + ioPay;
+      const totalRepayDebt = mortPI + s.otherDebt + piPay;
+      const dtiDraw = mIncome>0 ? totalDrawDebt/mIncome : 1;
+      const dtiRepay = mIncome>0 ? totalRepayDebt/mIncome : 1;
+      const qualifiesDraw = dtiDraw <= s.maxDTI;
+      const qualifiesRepay = dtiRepay <= s.maxDTI;
+      const flag = (!qualifiesDraw || !qualifiesRepay)
+        ? 'Likely will not qualify: ' + (qualifiesDraw? '' : 'DTI too high during draw') + ((!qualifiesDraw && !qualifiesRepay? ' & ' : '')) + (qualifiesRepay? '' : 'DTI too high during repay') + '. Max allowed ' + (s.maxDTI*100).toFixed(0) + '%.'
+        : 'Within DTI cap of ' + (s.maxDTI*100).toFixed(0) + '%.';
+
+      // UI
+      $('equity').textContent = money(equity);
+      $('helocLimit').textContent = money(helocLimit);
+      $('cltvNotes').textContent = 'CLTV at max: ' + (((s.mortgageBalance + helocLimit)/(s.homeValue||1))*100).toFixed(1) + '%';
+      $('aprBand').textContent = fmtPct(aprLow) + ' - ' + fmtPct(aprHigh);
+      $('aprExplain').textContent = 'Based on Prime ' + s.prime.toFixed(2) + '%, credit adj ' + creditAdj(s.creditScore).toFixed(3) + '%, LTV adj ' + ltvAdj(cltv).toFixed(3) + '%, relationship ' + (s.relDisc? '-0.250%' : '+0.000%') + (s.lenderBps? (', lender ' + (s.lenderBps/100).toFixed(3) + '%') : '') + '.';
+      $('ioPay').textContent = money(Math.round(ioPay));
+      $('piPay').textContent = money(Math.round(piPay));
+      $('mIncome').textContent = money(Math.round(mIncome));
+      $('mortPI').textContent = money(Math.round(mortPI));
+      $('dtiDraw').textContent = money(Math.round(totalDrawDebt)) + ' (DTI ' + (dtiDraw*100).toFixed(1) + '%)';
+      $('dtiRepay').textContent = money(Math.round(totalRepayDebt)) + ' (DTI ' + (dtiRepay*100).toFixed(1) + '%)';
+      $('dtiFlag').textContent = flag;
+    }
+
+    function exportSettings(){
+      const s = state();
+      const json = JSON.stringify(s);
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(json).then(()=>{
+          showShareBox('Settings JSON copied to clipboard. Paste to share or save:\n' + json);
+        }).catch(()=>{ showShareBox(json); });
+      } else {
+        showShareBox(json);
+      }
+    }
+
+    function importSettings(){
+      const text = prompt('Paste settings JSON here:');
+      if(!text) return;
+      try{
+        const s = JSON.parse(text);
+        applyState(s);
+        recalc();
+      }catch(e){
+        alert('Sorry, that did not parse as JSON.');
+      }
+    }
+
+    function shareUrl(){
+      const s = state();
+      const url = new URL(location.href);
+      url.searchParams.set('s', encodeURIComponent(JSON.stringify(s)));
+      const toCopy = String(url);
+      if (location.protocol === 'file:') {
+        showShareBox('You are viewing this as a local file. Some apps block copying links for file:// URLs.\nShare the settings JSON instead (Export Settings), or host the HTML on the web.\n\nHere is the link anyway:\n' + toCopy);
+        return;
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(toCopy).then(()=>{
+          showShareBox('Shareable link copied. It embeds your current inputs:\n' + toCopy);
+        }).catch(()=> showShareBox(toCopy));
+      } else {
+        showShareBox(toCopy);
+      }
+    }
+
+    function showShareBox(text){
+      const box = $('shareBox');
+      box.style.display = 'block';
+      box.value = text;
+      box.focus();
+      box.select();
+    }
+
+    function bind(){
+      ['homeValue','mortgageBalance','creditScore','income','otherDebt','cltvCap','prime','relDisc','lenderBps','existingRate','maxDTI','draw','drawYears','repayYears']
+        .forEach(id=>$(id).addEventListener('input', recalc));
+      $('drawSlider').addEventListener('input', ()=>{ $('draw').value = $('drawSlider').value; recalc(); });
+      $('resetBtn').addEventListener('click', ()=>{ applyState(defaults); recalc(); });
+      $('shareBtn').addEventListener('click', shareUrl);
+      $('exportBtn').addEventListener('click', exportSettings);
+      $('importBtn').addEventListener('click', importSettings);
+    }
+
+    // Initialize
+    (function init(){
+      try {
+        const u=new URL(location.href);
+        const str=u.searchParams.get('s');
+        if(str){ const s=JSON.parse(decodeURIComponent(str)); applyState(s); }
+        else { applyState(defaults); }
+      } catch { applyState(defaults); }
+      bind();
+      recalc();
+    })();
+  });
+  </script>
+</body>
+</html>
